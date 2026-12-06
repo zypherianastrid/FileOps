@@ -1,0 +1,20 @@
+[package]
+name = "fileops-ipc"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "IPC protocol, framing, input validation, and ACL-secured Windows Named Pipe helpers for FileOps"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+windows.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

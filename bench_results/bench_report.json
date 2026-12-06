@@ -1,0 +1,82 @@
+{
+  "small_count": 2000,
+  "large_gb": 0,
+  "runs": 3,
+  "scenarios": [
+    {
+      "id": "P1",
+      "name": "Copy 2000 small files",
+      "fileops_median_ms": 718.5726999999999,
+      "fileops_p95_ms": 726.2839,
+      "explorer_median_ms": 10351.8498,
+      "explorer_p95_ms": 10806.561099999999,
+      "robocopy_median_ms": 878.9301,
+      "speedup_vs_explorer": 14.4061273132141,
+      "fileops_throughput_mb_s": 85.06989793795395,
+      "fileops_items_per_sec": 2783.295274089873,
+      "peak_rss_mb": 30.625,
+      "target_desc": ">= 10x vs Explorer",
+      "meets_target": true
+    },
+    {
+      "id": "P2",
+      "name": "Permanent delete 2000 small files",
+      "fileops_median_ms": 171.52609999999999,
+      "fileops_p95_ms": 283.1707,
+      "explorer_median_ms": 1774.9405,
+      "explorer_p95_ms": 3951.8668999999995,
+      "robocopy_median_ms": null,
+      "speedup_vs_explorer": 10.347932472084423,
+      "fileops_throughput_mb_s": 0.0,
+      "fileops_items_per_sec": 11660.033079513847,
+      "peak_rss_mb": 39.171875,
+      "target_desc": ">= 20x vs Explorer",
+      "meets_target": false
+    },
+    {
+      "id": "P3",
+      "name": "Recycle Bin delete (2000 items)",
+      "fileops_median_ms": 60.810700000000004,
+      "fileops_p95_ms": 62.534099999999995,
+      "explorer_median_ms": 1011.9361,
+      "explorer_p95_ms": 1079.3870000000002,
+      "robocopy_median_ms": null,
+      "speedup_vs_explorer": 16.640757300935526,
+      "fileops_throughput_mb_s": 0.0,
+      "fileops_items_per_sec": 32888.94881986229,
+      "peak_rss_mb": 39.171875,
+      "target_desc": ">= 5x vs Explorer",
+      "meets_target": true
+    },
+    {
+      "id": "P4",
+      "name": "Same-volume atomic move (2000 items)",
+      "fileops_median_ms": 8.2193,
+      "fileops_p95_ms": 10.0502,
+      "explorer_median_ms": 8.2193,
+      "explorer_p95_ms": 10.0502,
+      "robocopy_median_ms": null,
+      "speedup_vs_explorer": 1.0,
+      "fileops_throughput_mb_s": 0.0,
+      "fileops_items_per_sec": 243329.72394242816,
+      "peak_rss_mb": 39.171875,
+      "target_desc": "O(1) folder rename",
+      "meets_target": true
+    },
+    {
+      "id": "P7",
+      "name": "Small-op (<10 files) overhead",
+      "fileops_median_ms": 7.4116,
+      "fileops_p95_ms": 7.659400000000001,
+      "explorer_median_ms": 38.025499999999994,
+      "explorer_p95_ms": 60.545300000000005,
+      "robocopy_median_ms": null,
+      "speedup_vs_explorer": 5.130538615143828,
+      "fileops_throughput_mb_s": 0.0,
+      "fileops_items_per_sec": 674.6181661179772,
+      "peak_rss_mb": 39.171875,
+      "target_desc": "<= Explorer latency",
+      "meets_target": true
+    }
+  ]
+}

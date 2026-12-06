@@ -1,0 +1,29 @@
+# Rust / Cargo build outputs
+/target/
+**/*.rs.bk
+
+# Staged release & installer binaries
+/dist/
+
+# Node / Vite frontend dependencies & build output
+/ui/node_modules/
+/ui/dist/
+
+# Python caches
+**/__pycache__/
+*.pyc
+*.pyo
+
+# Large local scratch / design archives / recordings / raw benchmark runs
+/*.zip
+/video/
+/FileOps — */
+/bench_results/after/
+/bench_results/after_p5/
+/bench_results/before/
+/bench_results/before_p5/
+
+# OS & editor artifacts
+Thumbs.db
+Desktop.ini
+.DS_Store

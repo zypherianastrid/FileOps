@@ -1,0 +1,18 @@
+[package]
+name = "fileops-hook"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Defensive Explorer.exe input/UI interception and fail-open watchdog DLL"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fileops-ipc = { path = "../ipc" }
+uuid.workspace = true
+windows.workspace = true

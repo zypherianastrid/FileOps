@@ -1,0 +1,19 @@
+[package]
+name = "fileops-shellext"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Windows Explorer COM Shell Extension (IExplorerCommand, IContextMenu, IShellExtInit)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fileops-ipc = { path = "../ipc" }
+uuid.workspace = true
+windows.workspace = true
+windows-core = "0.58"

@@ -1,0 +1,19 @@
+[package]
+name = "fileops-bench"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Automated P1-P7 benchmark harness comparing FileOps against Windows Explorer and robocopy"
+
+[lints]
+workspace = true
+
+[dependencies]
+clap.workspace = true
+fileops-core = { path = "../core" }
+fileops-ipc = { path = "../ipc" }
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+windows = { workspace = true, features = ["Win32_System_ProcessStatus", "Win32_System_SystemInformation"] }
