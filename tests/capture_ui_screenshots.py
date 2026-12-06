@@ -1,4 +1,4 @@
-"""Captures screenshots of all 5 FileOps React UI screens using Playwright."""
+"""Captures screenshots of all FileOps React UI screens using Playwright."""
 
 import http.server
 import pathlib
@@ -9,9 +9,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 UI_DIST = ROOT / "ui" / "dist"
-OUT_DIR = pathlib.Path(
-    r"C:\Users\Administrator\.gemini\antigravity\brain\a326fd77-bb7d-4a61-ae49-cb19aac8e580"
-)
+OUT_DIR = ROOT / "docs" / "screenshots"
 
 TAURI_INIT_JS = r"""
 (() => {
@@ -175,19 +173,36 @@ def main() -> int:
                 page.get_by_test_id("queue-history-view").wait_for()
                 page.screenshot(path=str(OUT_DIR / "ui_queue.png"))
 
-                # 5. Settings View (880x800) with custom conflict dropdown open
-                page.set_viewport_size({"width": 880, "height": 800})
+                # 5. History View (880x600)
+                page.get_by_role("button", name="Riwayat").click()
+                page.get_by_role("searchbox").wait_for()
+                page.screenshot(path=str(OUT_DIR / "ui_history.png"))
+
+                # 6. Settings View (880x1000) including About/Version badge & service status
+                page.set_viewport_size({"width": 880, "height": 1000})
+                page.evaluate(
+                    """() => window.__EMIT_TAURI_EVENT__("fileops://server-event", {
+                        type: "service_status",
+                        payload: {
+                          service_pid: 4820,
+                          version: "0.1.1",
+                          integration_paused: false,
+                          ioring_supported: true,
+                          active_operations: 0,
+                          queued_operations: 0
+                        }
+                    })"""
+                )
                 page.get_by_role("button", name="Pengaturan").click()
                 page.get_by_test_id("settings-view").wait_for()
-                page.get_by_role("combobox", name="Saat berkas bentrok").click()
-                page.get_by_role("listbox", name="Saat berkas bentrok").wait_for()
+                page.get_by_test_id("settings-version").wait_for()
                 page.screenshot(path=str(OUT_DIR / "ui_settings.png"))
 
                 browser.close()
         finally:
             httpd.shutdown()
 
-    print("Captured all 5 UI screenshots.")
+    print("Captured all 6 UI screenshots.")
     return 0
 
 

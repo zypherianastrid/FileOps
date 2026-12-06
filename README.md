@@ -36,6 +36,25 @@
 
 ---
 
+## Screenshots
+
+### Progress & Queue Management
+| Single Operation Progress | Queue & Recent Operations |
+|---|---|
+| ![FileOps Progress View](docs/screenshots/ui_progress.png) | ![FileOps Queue View](docs/screenshots/ui_queue.png) |
+
+### History & Settings
+| Operation History & Undo | Settings & Version (`v0.1.1`) |
+|---|---|
+| ![FileOps History View](docs/screenshots/ui_history.png) | ![FileOps Settings View](docs/screenshots/ui_settings.png) |
+
+### Conflict & Error Dialogs
+| File Conflict Resolution | Access / I/O Error Prompt |
+|---|---|
+| ![FileOps Conflict Dialog](docs/screenshots/ui_conflict.png) | ![FileOps Error Dialog](docs/screenshots/ui_error.png) |
+
+---
+
 ## Benchmark Highlights
 
 Measured locally with `fileops-bench` (see [bench_report.md](bench_results/bench_report.md)):
