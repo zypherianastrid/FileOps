@@ -7,12 +7,12 @@ pub mod validation;
 
 pub use framing::{decode_payload, encode_frame, read_frame, write_frame, IpcError};
 pub use protocol::{
-    ClientMessage, ConflictInfo, ConflictPolicy, ConflictResolution, DeleteMode, ErrorInfo,
-    ErrorResolution, FailedItem, FileMetadataSummary, HistoryEntry, IoPriority, Language,
-    MediaType, OperationKind, OperationOptions, OperationPhase, OperationProgress,
-    OperationSummary, PerformanceMode, ServerMessage, ServiceStatusInfo, SymlinkPolicy,
-    ThemePreference, UserSettings, VerificationMode, MAX_FRAME_SIZE, PIPE_BASE_NAME,
-    PROTOCOL_VERSION,
+    ClientMessage, ConflictInfo, ConflictPolicy, ConflictResolution, DeleteChoice, DeleteMode,
+    DeletePromptInfo, ErrorInfo, ErrorResolution, FailedItem, FileMetadataSummary, HistoryEntry,
+    IoPriority, Language, MediaType, OperationKind, OperationOptions, OperationPhase,
+    OperationProgress, OperationSummary, PerformanceMode, ServerMessage, ServiceStatusInfo,
+    SymlinkPolicy, ThemePreference, UserSettings, VerificationMode, MAX_FRAME_SIZE,
+    PIPE_BASE_NAME, PROTOCOL_VERSION,
 };
 pub use security::{
     create_user_only_security_descriptor, current_user_sid_string, user_pipe_name,
@@ -116,6 +116,44 @@ mod tests {
         let sd = create_user_only_security_descriptor()?;
         let attrs = sd.as_security_attributes();
         assert!(!attrs.lpSecurityDescriptor.is_null());
+        Ok(())
+    }
+
+    #[test]
+    fn roundtrip_delete_prompt_and_choice_messages() -> Result<(), IpcError> {
+        let op_id = Uuid::new_v4();
+        let prompt_id = Uuid::new_v4();
+        let start_del = ClientMessage::StartOperation {
+            request_id: Uuid::new_v4(),
+            kind: OperationKind::Delete,
+            sources: vec![r"C:\Temp\sample.txt".to_owned()],
+            destination: None,
+            delete_mode: Some(DeleteMode::Ask),
+            options: OperationOptions::default(),
+        };
+        validate_client_message(&start_del)?;
+
+        let prompt_msg = ServerMessage::DeletePrompt(DeletePromptInfo {
+            op_id,
+            prompt_id,
+            sources: vec![r"C:\Temp\sample.txt".to_owned()],
+            item_count: 1,
+        });
+        let mut sbuf = Vec::new();
+        write_frame(&mut sbuf, &prompt_msg)?;
+        let decoded_prompt: ServerMessage = read_frame(&mut Cursor::new(sbuf))?;
+        assert_eq!(decoded_prompt, prompt_msg);
+
+        let resolve_msg = ClientMessage::ResolveDelete {
+            op_id,
+            prompt_id,
+            choice: DeleteChoice::Permanent,
+        };
+        validate_client_message(&resolve_msg)?;
+        let mut cbuf = Vec::new();
+        write_frame(&mut cbuf, &resolve_msg)?;
+        let decoded_resolve: ClientMessage = read_frame(&mut Cursor::new(cbuf))?;
+        assert_eq!(decoded_resolve, resolve_msg);
         Ok(())
     }
 }

@@ -210,7 +210,7 @@ impl IExplorerCommand_Impl for FileOpsExplorerCommand_Impl {
                         OperationKind::Delete,
                         paths,
                         None,
-                        Some(DeleteMode::RecycleBin),
+                        Some(DeleteMode::Ask),
                     );
                 }
                 Ok(())

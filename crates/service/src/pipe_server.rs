@@ -215,6 +215,12 @@ fn dispatch_message(msg: ClientMessage, state: &Arc<ServiceState>) -> Option<Ser
             state.resolve_error(error_id, resolution);
             None
         }
+        ClientMessage::ResolveDelete {
+            prompt_id, choice, ..
+        } => {
+            state.resolve_delete(prompt_id, choice);
+            None
+        }
         ClientMessage::QueryQueue => Some(ServerMessage::QueueSnapshot {
             operations: state.queue_snapshot(),
         }),

@@ -5,7 +5,7 @@ pub mod pipe_bridge;
 use std::sync::Arc;
 
 use fileops_ipc::{
-    ClientMessage, ConflictResolution, ErrorResolution, IoPriority, UserSettings,
+    ClientMessage, ConflictResolution, DeleteChoice, ErrorResolution, IoPriority, UserSettings,
 };
 use tauri::{Emitter, Manager, State};
 use uuid::Uuid;
@@ -129,6 +129,23 @@ async fn resolve_error(
 }
 
 #[tauri::command]
+async fn resolve_delete(
+    state: State<'_, BridgeState>,
+    op_id: Uuid,
+    prompt_id: Uuid,
+    choice: DeleteChoice,
+) -> Result<(), String> {
+    state
+        .0
+        .send(ClientMessage::ResolveDelete {
+            op_id,
+            prompt_id,
+            choice,
+        })
+        .await
+}
+
+#[tauri::command]
 async fn update_settings(
     state: State<'_, BridgeState>,
     settings: UserSettings,
@@ -203,6 +220,7 @@ pub fn run() {
             cancel_operation,
             set_operation_priority,
             resolve_conflict,
+            resolve_delete,
             resolve_error,
             update_settings,
             set_integration_paused,

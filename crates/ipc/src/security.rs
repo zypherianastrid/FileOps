@@ -132,10 +132,12 @@ pub fn user_pipe_name() -> Result<String, IpcError> {
 }
 
 /// Creates a strict DACL allowing `Generic All` ONLY to `LocalSystem` (`SY`)
-/// and the current owning user's SID, with protected inheritance (`D:P`).
+/// and the current owning user's SID, with protected inheritance (`D:P`) and
+/// Medium Mandatory Level (`S:(ML;;NW;;;ME)`) so Medium-IL `explorer.exe` /
+/// `dllhost.exe` shell extensions can connect when `FileOpsService` runs elevated.
 pub fn create_user_only_security_descriptor() -> Result<PipeSecurityDescriptor, IpcError> {
     let user_sid = current_user_sid_string()?;
-    let sddl = format!("D:P(A;;GA;;;SY)(A;;GA;;;{user_sid})");
+    let sddl = format!("D:P(A;;GA;;;SY)(A;;GA;;;{user_sid})S:(ML;;NW;;;ME)");
     let sddl_hstring = HSTRING::from(sddl);
     let mut psd = PSECURITY_DESCRIPTOR::default();
 

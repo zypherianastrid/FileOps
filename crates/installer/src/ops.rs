@@ -85,8 +85,10 @@ pub fn regsvr_shellext(dll_path: &Path, unregister: bool) -> Result<(), String> 
     }
 }
 
-/// Checks if `FileOps.ShellExtension` is already registered in `PackagedCom` for `install_dir`.
+/// Checks if `FileOps.ShellExtension` matching `AppxManifest.xml` version is already registered
+/// in `PackagedCom` for `install_dir`.
 pub fn is_sparse_package_registered_for_dir(install_dir: &Path) -> bool {
+    let manifest_version = read_manifest_identity_version(&install_dir.join("AppxManifest.xml"));
     let class_index = to_wide_nul(
         r"Software\Classes\PackagedCom\ClassIndex\{B4E8A710-4D2B-4E91-9A6A-7F8D0C310001}",
     );
@@ -148,7 +150,11 @@ pub fn is_sparse_package_registered_for_dir(install_dir: &Path) -> bool {
             break;
         }
         let subname = String::from_utf16_lossy(&name_buf[..name_len as usize]);
-        if subname.starts_with("FileOps.ShellExtension_") {
+        let prefix = match manifest_version.as_deref() {
+            Some(v) => format!("FileOps.ShellExtension_{v}_"),
+            None => "FileOps.ShellExtension_".to_owned(),
+        };
+        if subname.starts_with(&prefix) {
             let full_sub = to_wide_nul(&format!(
                 r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages\{subname}"
             ));
@@ -220,6 +226,18 @@ pub fn is_sparse_package_registered_for_dir(install_dir: &Path) -> bool {
     matched
 }
 
+fn read_manifest_identity_version(manifest_path: &Path) -> Option<String> {
+    let content = std::fs::read_to_string(manifest_path).ok()?;
+    let id_pos = content.find("<Identity")?;
+    let rest = &content[id_pos..];
+    let end_pos = rest.find('>')?;
+    let tag = &rest[..end_pos];
+    let ver_key = "Version=\"";
+    let v_start = tag.find(ver_key)? + ver_key.len();
+    let v_end = tag[v_start..].find('"')?;
+    Some(tag[v_start..v_start + v_end].to_owned())
+}
+
 /// Registers the Windows 11 Sparse Package (`AppxManifest.xml`) when on build >= 22000.
 pub fn register_sparse_package(install_dir: &Path) -> Result<(), String> {
     let build = windows_build_number();
@@ -277,7 +295,7 @@ pub fn unregister_sparse_package() {
         .status();
 }
 
-/// Removes the per-user auto-start registry value.
+/// Removes the per-user auto-start registry value and elevated logon Scheduled Task.
 pub fn remove_auto_start() {
     let subkey = to_wide_nul(r"Software\Microsoft\Windows\CurrentVersion\Run");
     let val = to_wide_nul("FileOpsService");
@@ -296,6 +314,10 @@ pub fn remove_auto_start() {
         let _ = unsafe { RegDeleteValueW(hkey, PCWSTR(val.as_ptr())) };
         let _ = unsafe { RegCloseKey(hkey) };
     }
+    let _ = Command::new("schtasks.exe")
+        .creation_flags(CREATE_NO_WINDOW)
+        .args(["/Delete", "/TN", "FileOpsServiceAutoStart", "/F"])
+        .output();
 }
 
 /// Stops running `fileops-service.exe` and `fileops-ui.exe` processes cleanly without console popups.

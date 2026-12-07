@@ -157,7 +157,7 @@ fn handle_keydown(msg: &MSG) -> bool {
         let mode = if shift_down {
             DeleteMode::Permanent
         } else {
-            DeleteMode::RecycleBin
+            DeleteMode::Ask
         };
         if let Some(paths) = read_clipboard_paths_if_present() {
             if !paths.is_empty() {

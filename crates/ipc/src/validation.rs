@@ -186,6 +186,7 @@ pub fn validate_client_message(msg: &ClientMessage) -> Result<(), IpcError> {
         | ClientMessage::CancelOperation { .. }
         | ClientMessage::SetOperationPriority { .. }
         | ClientMessage::ResolveConflict { .. }
+        | ClientMessage::ResolveDelete { .. }
         | ClientMessage::ResolveError { .. }
         | ClientMessage::QueryQueue
         | ClientMessage::ClearHistory

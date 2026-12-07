@@ -20,5 +20,5 @@
 - **Tips Optimasi**: Jika Anda menggunakan **Dev Drive (ReFS)** di Windows 11, FileOps dapat memanfaatkan block cloning (`FSCTL_DUPLICATE_EXTENTS_TO_FILE`) dan bekerja optimal bersama Defender Performance Mode tanpa menonaktifkan perlindungan antivirus.
 
 ## Instalasi & Uninstalasi
-- **Instalasi silent**: `FileOps-Setup-0.1.1-x64.exe /S`
+- **Instalasi silent**: `FileOps-Setup-0.1.2-x64.exe /S`
 - **Uninstalasi penuh**: Gunakan *Apps & Features* atau `Uninstall.exe /S` untuk memulihkan 100% menu konteks, pintasan, dan UI Explorer bawaan.

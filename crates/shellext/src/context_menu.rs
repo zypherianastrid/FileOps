@@ -340,7 +340,7 @@ impl IContextMenu_Impl for FileOpsContextMenu_Impl {
                         OperationKind::Delete,
                         paths,
                         None,
-                        Some(DeleteMode::RecycleBin),
+                        Some(DeleteMode::Ask),
                     );
                 }
             }

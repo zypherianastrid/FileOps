@@ -185,11 +185,12 @@ def main() -> int:
                         type: "service_status",
                         payload: {
                           service_pid: 4820,
-                          version: "0.1.1",
+                          version: "0.1.2",
                           integration_paused: false,
                           ioring_supported: true,
                           active_operations: 0,
-                          queued_operations: 0
+                          queued_operations: 0,
+                          is_elevated: true
                         }
                     })"""
                 )
@@ -198,11 +199,27 @@ def main() -> int:
                 page.get_by_test_id("settings-version").wait_for()
                 page.screenshot(path=str(OUT_DIR / "ui_settings.png"))
 
+                # 7. Delete Choice Dialog (560x460)
+                page.set_viewport_size({"width": 560, "height": 460})
+                page.evaluate(
+                    """() => window.__EMIT_TAURI_EVENT__("fileops://server-event", {
+                        type: "delete_prompt",
+                        payload: {
+                          op_id: "11111111-1111-1111-1111-111111111111",
+                          prompt_id: "44444444-4444-4444-4444-444444444444",
+                          sources: ["D:\\\\Proyek\\\\Foto\\\\IMG_0412.CR3", "D:\\\\Proyek\\\\Foto\\\\IMG_0413.CR3"],
+                          item_count: 2
+                        }
+                    })"""
+                )
+                page.get_by_test_id("delete-choice-dialog").wait_for()
+                page.screenshot(path=str(OUT_DIR / "ui_delete_choice.png"))
+
                 browser.close()
         finally:
             httpd.shutdown()
 
-    print("Captured all 6 UI screenshots.")
+    print("Captured all 7 UI screenshots.")
     return 0
 
 

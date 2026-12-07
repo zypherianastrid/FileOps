@@ -37,6 +37,20 @@ pub enum DeleteMode {
     Permanent,
     /// Overwrite file contents before unlinking.
     Secure,
+    /// Prompt the user to choose Recycle Bin or Permanent delete before executing.
+    Ask,
+}
+
+/// User decision for an interactive delete mode prompt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeleteChoice {
+    /// Move selected items to the Windows Recycle Bin.
+    RecycleBin,
+    /// Permanently delete selected items bypassing Recycle Bin.
+    Permanent,
+    /// Cancel the delete operation.
+    Cancel,
 }
 
 /// Default policy when a destination item already exists.
@@ -378,6 +392,19 @@ pub struct ErrorInfo {
     pub can_elevate: bool,
 }
 
+/// Interactive delete mode choice prompt sent to the UI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeletePromptInfo {
+    /// Operation identifier.
+    pub op_id: Uuid,
+    /// Unique delete prompt identifier.
+    pub prompt_id: Uuid,
+    /// Preview of source paths targeted for deletion.
+    pub sources: Vec<String>,
+    /// Total number of top-level items selected for deletion.
+    pub item_count: usize,
+}
+
 /// Record of an item that failed and was skipped.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FailedItem {
@@ -452,6 +479,9 @@ pub struct ServiceStatusInfo {
     pub active_operations: usize,
     /// Number of queued operations.
     pub queued_operations: usize,
+    /// Whether `FileOpsService` is running with Administrator privileges.
+    #[serde(default)]
+    pub is_elevated: bool,
 }
 
 /// Messages sent from clients (UI, shell extension, Explorer hook, CLI) to `FileOpsService`.
@@ -524,6 +554,15 @@ pub enum ClientMessage {
         /// Chosen resolution.
         resolution: ErrorResolution,
     },
+    /// Answer an interactive delete mode choice prompt.
+    ResolveDelete {
+        /// Target operation ID.
+        op_id: Uuid,
+        /// Delete prompt ID.
+        prompt_id: Uuid,
+        /// Chosen delete mode (`RecycleBin`, `Permanent`, or `Cancel`).
+        choice: DeleteChoice,
+    },
     /// Request current active and queued operations.
     QueryQueue,
     /// Query persisted operation history.
@@ -592,6 +631,8 @@ pub enum ServerMessage {
     Progress(OperationProgress),
     /// Conflict requiring user input.
     ConflictPrompt(ConflictInfo),
+    /// Delete mode choice requiring user input.
+    DeletePrompt(DeletePromptInfo),
     /// Item error requiring user input.
     ErrorPrompt(ErrorInfo),
     /// Operation completed, cancelled, or failed.

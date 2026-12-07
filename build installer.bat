@@ -62,7 +62,7 @@ if errorlevel 1 goto :fail
 
 echo.
 echo SUKSES! Installer 64-bit dibuat di:
-echo   %OUT_DIR%\FileOps-Setup-0.1.1-x64.exe
+echo   %OUT_DIR%\FileOps-Setup-0.1.2-x64.exe
 exit /b 0
 
 :fail

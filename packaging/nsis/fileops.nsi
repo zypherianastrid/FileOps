@@ -1,7 +1,7 @@
 !include "MUI2.nsh"
 
 Name "FileOps"
-OutFile "..\..\dist\release\FileOps-Setup-0.1.1-x64.exe"
+OutFile "..\..\dist\release\FileOps-Setup-0.1.2-x64.exe"
 InstallDir "$PROGRAMFILES64\FileOps"
 RequestExecutionLevel admin
 Unicode True
@@ -70,7 +70,7 @@ Section "FileOps Core & Shell Integration" SecMain
 
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\FileOps" "DisplayName" "FileOps"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\FileOps" "DisplayIcon" "$INSTDIR\icon.ico"
-    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\FileOps" "DisplayVersion" "0.1.1"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\FileOps" "DisplayVersion" "0.1.2"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\FileOps" "Publisher" "FileOps"
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\FileOps" "UninstallString" '"$INSTDIR\Uninstall.exe"'
     WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\FileOps" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'

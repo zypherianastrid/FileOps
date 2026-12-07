@@ -26,6 +26,7 @@ export type ConflictResolution =
   | "overwrite_if_size_differs";
 
 export type ErrorResolution = "retry" | "skip" | "skip_all" | "abort" | "elevate";
+export type DeleteChoice = "recycle_bin" | "permanent" | "cancel";
 export type IoPriority = "background" | "normal" | "high";
 export type PerformanceMode = "auto" | "eco" | "maximum";
 export type VerificationMode = "none" | "blake3";
@@ -77,6 +78,13 @@ export interface ErrorInfo {
   can_elevate: boolean;
 }
 
+export interface DeletePromptInfo {
+  op_id: string;
+  prompt_id: string;
+  sources: string[];
+  item_count: number;
+}
+
 export interface HistoryEntry {
   id: string;
   kind: OperationKind;
@@ -111,11 +119,13 @@ export interface ServiceStatusInfo {
   ioring_supported: boolean;
   active_operations: number;
   queued_operations: number;
+  is_elevated?: boolean;
 }
 
 export type ServerMessage =
   | { type: "progress"; payload: OperationProgress }
   | { type: "conflict_prompt"; payload: ConflictInfo }
+  | { type: "delete_prompt"; payload: DeletePromptInfo }
   | { type: "error_prompt"; payload: ErrorInfo }
   | { type: "operation_completed"; payload: { op_id: string; final_phase: OperationPhase } }
   | { type: "queue_snapshot"; payload: { operations: OperationProgress[] } }

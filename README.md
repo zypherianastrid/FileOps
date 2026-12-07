@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/zypherianastrid/FileOps/releases/latest">
-    <img src="https://img.shields.io/badge/version-v0.1.1-4f46e5?style=flat-square" alt="Version v0.1.1" />
+    <img src="https://img.shields.io/badge/version-v0.1.2-4f46e5?style=flat-square" alt="Version v0.1.2" />
   </a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64-0ea5e9?style=flat-square" alt="Windows 10/11 x64" />
   <img src="https://img.shields.io/badge/built%20with-Rust%20%2B%20Tauri%202%20%2B%20React%2019-f97316?style=flat-square" alt="Rust + Tauri 2 + React 19" />
@@ -44,14 +44,14 @@
 | ![FileOps Progress View](docs/screenshots/ui_progress.png) | ![FileOps Queue View](docs/screenshots/ui_queue.png) |
 
 ### History & Settings
-| Operation History & Undo | Settings & Version (`v0.1.1`) |
+| Operation History & Undo | Settings & Version (`v0.1.2`) |
 |---|---|
 | ![FileOps History View](docs/screenshots/ui_history.png) | ![FileOps Settings View](docs/screenshots/ui_settings.png) |
 
-### Conflict & Error Dialogs
-| File Conflict Resolution | Access / I/O Error Prompt |
-|---|---|
-| ![FileOps Conflict Dialog](docs/screenshots/ui_conflict.png) | ![FileOps Error Dialog](docs/screenshots/ui_error.png) |
+### Conflict, Delete Choice & Error Dialogs
+| File Conflict Resolution | Delete Method Choice | Access / I/O Error Prompt |
+|---|---|---|
+| ![FileOps Conflict Dialog](docs/screenshots/ui_conflict.png) | ![FileOps Delete Choice Dialog](docs/screenshots/ui_delete_choice.png) | ![FileOps Error Dialog](docs/screenshots/ui_error.png) |
 
 ---
 
@@ -96,8 +96,8 @@ fileops-service.exe (Queue, Settings, Tray, SQLite WAL Journal)
 
 ## Installation (End Users)
 
-1. Download **`FileOps-Setup-0.1.1-x64.exe`** from the [Releases](https://github.com/zypherianastrid/FileOps/releases) page.
-2. Run the installer (or install silently with `FileOps-Setup-0.1.1-x64.exe /S`).
+1. Download **`FileOps-Setup-0.1.2-x64.exe`** from the [Releases](https://github.com/zypherianastrid/FileOps/releases) page.
+2. Run the installer (or install silently with `FileOps-Setup-0.1.2-x64.exe /S`).
 3. Right-click any file, folder, or folder background in Windows Explorer and choose **FileOps** → **Salin / Potong / Tempel / Hapus dengan FileOps**.
 
 > **Note:** On Windows 11, modern context menu integration uses a Sparse Package (`AppxManifest.xml`, requires Developer Mode or a trusted code-signing certificate); otherwise FileOps automatically falls back to classic `IContextMenu`.
@@ -141,6 +141,10 @@ python tests\context_menu_verify.py
 ---
 
 ## Changelog
+
+### v0.1.2
+- **Added**: Automatic Administrator elevation (`requireAdministrator` UAC manifest on `fileops-service.exe` and `fileops-ui.exe`, elevated `FileOpsServiceAutoStart` Scheduled Task on logon, `runas` fallback in `fileops_shellext.dll`, and Administrator status indicator in Settings).
+- **Added**: Interactive **Delete Method Choice** dialog (`Move to Recycle Bin` / `Pindahkan ke sampah` vs `Delete permanently` / `Hapus permanen`) whenever deleting via Explorer context menu or `Delete` shortcut.
 
 ### v0.1.1
 - **Fixed**: Context menu missing after uninstall → reinstall before reboot (`PendingFileRenameOperations` now cleaned on install and locked DLLs are renamed to unique temp files before scheduling reboot-delete).

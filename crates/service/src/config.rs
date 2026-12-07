@@ -1,19 +1,27 @@
-//! Persistent user settings and per-user Windows auto-start registration.
+//! Persistent user settings and elevated Windows logon auto-start registration.
 
-use std::ffi::OsStr;
+use std::ffi::{c_void, OsStr};
 use std::fs;
 use std::os::windows::ffi::OsStrExt;
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use fileops_ipc::UserSettings;
 use windows::core::PCWSTR;
-use windows::Win32::System::Registry::{
-    RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
-    KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ,
+use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::Security::{
+    GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY,
 };
+use windows::Win32::System::Registry::{
+    RegCloseKey, RegDeleteValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE,
+};
+use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
 const RUN_SUBKEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_VALUE_NAME: &str = "FileOpsService";
+const AUTOSTART_TASK_NAME: &str = "FileOpsServiceAutoStart";
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Returns the per-user FileOps data directory (`%LOCALAPPDATA%\FileOps`).
 pub fn default_data_dir() -> PathBuf {
@@ -44,59 +52,83 @@ pub fn save_settings(path: &Path, settings: &UserSettings) -> std::io::Result<()
     Ok(())
 }
 
-/// Registers or removes `HKCU\...\Run\FileOpsService` for per-user logon auto-start.
+/// Returns `true` if the current process token is elevated (running as Administrator).
+pub fn is_current_process_elevated() -> bool {
+    let mut token = HANDLE::default();
+    // SAFETY: `GetCurrentProcess` returns a pseudo-handle; `token` receives the process token.
+    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) }.is_err() {
+        return false;
+    }
+    let mut elevation = TOKEN_ELEVATION::default();
+    let mut ret_len = 0u32;
+    let res = unsafe {
+        GetTokenInformation(
+            token,
+            TokenElevation,
+            Some((&mut elevation as *mut TOKEN_ELEVATION).cast::<c_void>()),
+            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            &mut ret_len,
+        )
+    };
+    let _ = unsafe { CloseHandle(token) };
+    res.is_ok() && elevation.TokenIsElevated != 0
+}
+
+/// Registers or removes an elevated Windows Scheduled Task (`FileOpsServiceAutoStart`)
+/// so `fileops-service.exe` starts automatically as Administrator at user logon.
 pub fn apply_auto_start(enabled: bool) -> Result<(), String> {
+    remove_legacy_run_value();
+
+    if enabled {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let tr = format!("\"{}\"", exe.display());
+        let output = Command::new("schtasks.exe")
+            .creation_flags(CREATE_NO_WINDOW)
+            .args([
+                "/Create",
+                "/TN",
+                AUTOSTART_TASK_NAME,
+                "/TR",
+                &tr,
+                "/SC",
+                "ONLOGON",
+                "/RL",
+                "HIGHEST",
+                "/F",
+            ])
+            .output()
+            .map_err(|e| format!("Failed to invoke schtasks.exe: {e}"))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(format!("schtasks /Create failed: {}", stderr.trim()));
+        }
+    } else {
+        let _ = Command::new("schtasks.exe")
+            .creation_flags(CREATE_NO_WINDOW)
+            .args(["/Delete", "/TN", AUTOSTART_TASK_NAME, "/F"])
+            .output();
+    }
+    Ok(())
+}
+
+fn remove_legacy_run_value() {
     let subkey_w = to_wide_nul(OsStr::new(RUN_SUBKEY));
     let val_w = to_wide_nul(OsStr::new(RUN_VALUE_NAME));
     let mut hkey = HKEY::default();
-
-    // SAFETY: `subkey_w` is NUL-terminated UTF-16; `hkey` receives the opened key.
-    let status = unsafe {
-        RegCreateKeyExW(
+    if unsafe {
+        RegOpenKeyExW(
             HKEY_CURRENT_USER,
             PCWSTR(subkey_w.as_ptr()),
             0,
-            None,
-            REG_OPTION_NON_VOLATILE,
             KEY_SET_VALUE,
-            None,
             &mut hkey,
-            None,
         )
-    };
-    if status.is_err() {
-        return Err(format!("RegCreateKeyExW failed: {:?}", status));
     }
-
-    let res = if enabled {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let cmd = format!("\"{}\"", exe.display());
-        let cmd_w = to_wide_nul(OsStr::new(&cmd));
-        let byte_slice = unsafe {
-            std::slice::from_raw_parts(cmd_w.as_ptr().cast::<u8>(), cmd_w.len() * 2)
-        };
-        // SAFETY: `hkey` is open with `KEY_SET_VALUE`, `byte_slice` is NUL-terminated UTF-16LE.
-        unsafe {
-            RegSetValueExW(
-                hkey,
-                PCWSTR(val_w.as_ptr()),
-                0,
-                REG_SZ,
-                Some(byte_slice),
-            )
-        }
-    } else {
-        // SAFETY: `hkey` is open with `KEY_SET_VALUE`.
-        unsafe { RegDeleteValueW(hkey, PCWSTR(val_w.as_ptr())) }
-    };
-
-    // SAFETY: `hkey` was opened by `RegCreateKeyExW`.
-    let _ = unsafe { RegCloseKey(hkey) };
-
-    if res.is_err() && enabled {
-        return Err(format!("RegSetValueExW failed: {:?}", res));
+    .is_ok()
+    {
+        let _ = unsafe { RegDeleteValueW(hkey, PCWSTR(val_w.as_ptr())) };
+        let _ = unsafe { RegCloseKey(hkey) };
     }
-    Ok(())
 }
 
 fn to_wide_nul(s: &OsStr) -> Vec<u16> {

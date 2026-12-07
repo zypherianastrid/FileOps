@@ -24,7 +24,7 @@ $targets = @(
     "$ReleaseDir\fileops-installer.exe",
     "$ReleaseDir\fileops_shellext.dll",
     "$ReleaseDir\fileops_hook.dll",
-    "$ReleaseDir\FileOps-Setup-0.1.1-x64.exe"
+    "$ReleaseDir\FileOps-Setup-0.1.2-x64.exe"
 ) | Where-Object { Test-Path $_ }
 
 if (-not $PfxPath -and -not $Thumbprint) {

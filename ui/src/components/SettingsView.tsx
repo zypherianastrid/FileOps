@@ -499,6 +499,7 @@ export function SettingsView({
                 <div className="m" style={{ fontSize: 12, marginTop: 2 }}>
                   v{status.version} · PID {status.service_pid} · IoRing:{" "}
                   {status.ioring_supported ? "Supported" : "IOCP"}
+                  {status.is_elevated ? ` · ${dict.adminBadge}` : ""}
                 </div>
               ) : null}
             </div>

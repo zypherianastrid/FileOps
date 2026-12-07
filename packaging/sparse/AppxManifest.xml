@@ -12,7 +12,7 @@
   <Identity
     Name="FileOps.ShellExtension"
     Publisher="CN=FileOps"
-    Version="0.1.1.0"
+    Version="0.1.2.0"
     ProcessorArchitecture="x64" />
 
   <Properties>

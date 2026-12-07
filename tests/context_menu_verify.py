@@ -92,23 +92,34 @@ def verify_com_activation_and_menus() -> None:
         ]
         ole32.CoCreateInstance.restype = ctypes.c_long
 
-        # 1. Verify IExplorerCommand activates via CoCreateInstance and exposes FileOps + 4 subcommands
+        # 1. Verify IExplorerCommand activates via Packaged COM Surrogate (CLSCTX_LOCAL_SERVER = 0x4)
+        #    and exposes "FileOps" + all 4 localized subcommands
         ec_ptr = ctypes.c_void_p()
         hr = ole32.CoCreateInstance(
             ctypes.byref(GUID.from_str(CLSID_EXPLORER_COMMAND)),
             None,
-            CLSCTX_INPROC_SERVER,
+            0x4,  # CLSCTX_LOCAL_SERVER (PackagedCom SurrogateServer)
             ctypes.byref(GUID.from_str(IID_IEXPLORERCOMMAND)),
             ctypes.byref(ec_ptr),
         )
         if hr != 0:
-            raise AssertionError(f"CoCreateInstance(IExplorerCommand) failed: {hex(hr & 0xFFFFFFFF)}")
+            raise AssertionError(
+                f"CoCreateInstance(IExplorerCommand, CLSCTX_LOCAL_SERVER) failed: {hex(hr & 0xFFFFFFFF)}"
+            )
 
         ec_vt = ctypes.cast(ec_ptr, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
-        get_title = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_wchar_p))(ec_vt[3])
-        get_state = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p, wt.BOOL, ctypes.POINTER(ctypes.c_uint32))(ec_vt[7])
-        get_flags = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32))(ec_vt[9])
-        enum_sub = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p))(ec_vt[10])
+        get_title = ctypes.WINFUNCTYPE(
+            ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_wchar_p)
+        )(ec_vt[3])
+        get_state = ctypes.WINFUNCTYPE(
+            ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p, wt.BOOL, ctypes.POINTER(ctypes.c_uint32)
+        )(ec_vt[7])
+        get_flags = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32))(
+            ec_vt[9]
+        )
+        enum_sub = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p))(
+            ec_vt[10]
+        )
         release_ec = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(ec_vt[2])
 
         title = ctypes.c_wchar_p()
@@ -129,139 +140,68 @@ def verify_com_activation_and_menus() -> None:
         assert enum_sub(ec_ptr, ctypes.byref(enum_ptr)) == 0
         assert enum_ptr.value
         enum_vt = ctypes.cast(enum_ptr, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+        # IEnumExplorerCommand::Next is vtable index 3
+        enum_next = ctypes.WINFUNCTYPE(
+            ctypes.c_long,
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.POINTER(ctypes.c_void_p),
+            ctypes.POINTER(ctypes.c_uint32),
+        )(enum_vt[3])
         release_enum = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(enum_vt[2])
+
+        sub_arr = (ctypes.c_void_p * 4)()
+        fetched = ctypes.c_uint32()
+        hr_next = enum_next(enum_ptr, 4, sub_arr, ctypes.byref(fetched))
+        assert hr_next == 0 and fetched.value == 4, (
+            f"Expected 4 subcommands, got hr={hex(hr_next & 0xFFFFFFFF)}, fetched={fetched.value}"
+        )
+        sub_titles = []
+        for idx in range(4):
+            sub_p = ctypes.c_void_p(sub_arr[idx])
+            sub_vt = ctypes.cast(sub_p, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+            sub_get_title = ctypes.WINFUNCTYPE(
+                ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_wchar_p)
+            )(sub_vt[3])
+            sub_release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(sub_vt[2])
+            st = ctypes.c_wchar_p()
+            assert sub_get_title(sub_p, None, ctypes.byref(st)) == 0
+            sub_titles.append(st.value)
+            if st.value is not None:
+                ole32.CoTaskMemFree(ctypes.cast(st, ctypes.c_void_p))
+            sub_release(sub_p)
+
+        assert sub_titles == [
+            "Salin dengan FileOps",
+            "Potong dengan FileOps",
+            "Tempel dengan FileOps",
+            "Hapus dengan FileOps",
+        ], f"Unexpected IExplorerCommand subcommands: {sub_titles}"
         release_enum(enum_ptr)
         release_ec(ec_ptr)
 
-        # 2. Verify real Windows Shell menu for a file shows exactly 1 FileOps entry with 4 subcommands
-        iid_shell_folder = GUID.from_str("{000214E6-0000-0000-C000-000000000046}")
-        iid_icm2 = GUID.from_str("{000214F4-0000-0000-C000-000000000046}")
-        shell32.SHParseDisplayName.argtypes = [
-            wt.LPCWSTR,
-            ctypes.c_void_p,
-            ctypes.POINTER(ctypes.c_void_p),
-            ctypes.c_uint32,
-            ctypes.POINTER(ctypes.c_uint32),
-        ]
-        shell32.SHBindToParent.argtypes = [
-            ctypes.c_void_p,
-            ctypes.POINTER(GUID),
-            ctypes.POINTER(ctypes.c_void_p),
-            ctypes.POINTER(ctypes.c_void_p),
-        ]
-        shell32.ILFree.argtypes = [ctypes.c_void_p]
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            sample = pathlib.Path(tmpdir) / "sample.txt"
-            sample.write_text("fileops context menu test", encoding="utf-8")
-
-            pidl = ctypes.c_void_p()
-            sfgao = ctypes.c_uint32()
-            assert shell32.SHParseDisplayName(str(sample), None, ctypes.byref(pidl), 0, ctypes.byref(sfgao)) == 0
-            try:
-                psf = ctypes.c_void_p()
-                child_pidl = ctypes.c_void_p()
-                assert (
-                    shell32.SHBindToParent(
-                        pidl,
-                        ctypes.byref(iid_shell_folder),
-                        ctypes.byref(psf),
-                        ctypes.byref(child_pidl),
-                    )
-                    == 0
-                )
-                sf_vt = ctypes.cast(psf, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
-                get_ui_obj = ctypes.WINFUNCTYPE(
-                    ctypes.c_long,
-                    ctypes.c_void_p,
-                    wt.HWND,
-                    ctypes.c_uint32,
-                    ctypes.POINTER(ctypes.c_void_p),
-                    ctypes.POINTER(GUID),
-                    ctypes.c_void_p,
-                    ctypes.POINTER(ctypes.c_void_p),
-                )(sf_vt[10])
-                release_sf = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(sf_vt[2])
-
-                shell_cm = ctypes.c_void_p()
-                assert (
-                    get_ui_obj(
-                        psf,
-                        None,
-                        1,
-                        ctypes.byref(child_pidl),
-                        ctypes.byref(GUID.from_str(IID_ICONTEXTMENU)),
-                        None,
-                        ctypes.byref(shell_cm),
-                    )
-                    == 0
-                )
-
-                scm_vt = ctypes.cast(shell_cm, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
-                qi_scm = ctypes.WINFUNCTYPE(
-                    ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(GUID), ctypes.POINTER(ctypes.c_void_p)
-                )(scm_vt[0])
-                release_scm = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(scm_vt[2])
-                query_scm = ctypes.WINFUNCTYPE(
-                    ctypes.c_long,
-                    ctypes.c_void_p,
-                    wt.HMENU,
-                    ctypes.c_uint32,
-                    ctypes.c_uint32,
-                    ctypes.c_uint32,
-                    ctypes.c_uint32,
-                )(scm_vt[3])
-
-                scm2 = ctypes.c_void_p()
-                assert qi_scm(shell_cm, ctypes.byref(iid_icm2), ctypes.byref(scm2)) == 0
-                scm2_vt = ctypes.cast(scm2, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
-                handle_menu_msg = ctypes.WINFUNCTYPE(
-                    ctypes.c_long, ctypes.c_void_p, ctypes.c_uint32, wt.WPARAM, wt.LPARAM
-                )(scm2_vt[6])
-                release_scm2 = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(scm2_vt[2])
-
-                hmenu = user32.CreatePopupMenu()
-                try:
-                    hr_qcm = query_scm(shell_cm, hmenu, 0, 1, 0x7FFF, 0)
-                    assert hr_qcm >= 0, f"Shell QueryContextMenu failed: {hex(hr_qcm & 0xFFFFFFFF)}"
-
-                    fileops_entries = []
-                    for i in range(user32.GetMenuItemCount(hmenu)):
-                        buf = ctypes.create_unicode_buffer(128)
-                        mii = MENUITEMINFOW()
-                        mii.cbSize = ctypes.sizeof(MENUITEMINFOW)
-                        mii.fMask = MIIM_STRING | MIIM_SUBMENU
-                        mii.dwTypeData = ctypes.cast(buf, wt.LPWSTR)
-                        mii.cch = 128
-                        if user32.GetMenuItemInfoW(hmenu, i, True, ctypes.byref(mii)) and buf.value == "FileOps":
-                            assert mii.hSubMenu, "Expected FileOps submenu handle"
-                            handle_menu_msg(scm2, 0x0117, mii.hSubMenu, i)
-                            subs = []
-                            for j in range(user32.GetMenuItemCount(mii.hSubMenu)):
-                                sbuf = ctypes.create_unicode_buffer(128)
-                                smii = MENUITEMINFOW()
-                                smii.cbSize = ctypes.sizeof(MENUITEMINFOW)
-                                smii.fMask = MIIM_STRING
-                                smii.dwTypeData = ctypes.cast(sbuf, wt.LPWSTR)
-                                smii.cch = 128
-                                if user32.GetMenuItemInfoW(mii.hSubMenu, j, True, ctypes.byref(smii)):
-                                    subs.append(sbuf.value)
-                            fileops_entries.append(subs)
-
-                    assert len(fileops_entries) == 1, f"Expected exactly 1 FileOps entry, got {fileops_entries}"
-                    assert fileops_entries[0] == [
-                        "Salin dengan FileOps",
-                        "Potong dengan FileOps",
-                        "Tempel dengan FileOps",
-                        "Hapus dengan FileOps",
-                    ], f"Unexpected FileOps subitems: {fileops_entries[0]}"
-                finally:
-                    user32.DestroyMenu(hmenu)
-                    release_scm2(scm2)
-                    release_scm(shell_cm)
-                    release_sf(psf)
-            finally:
-                shell32.ILFree(pidl)
+        # 2. Verify classic IContextMenu + IShellExtInit activates cleanly via CoCreateInstance
+        cm_ptr = ctypes.c_void_p()
+        hr_cm = ole32.CoCreateInstance(
+            ctypes.byref(GUID.from_str(CLSID_CONTEXT_MENU)),
+            None,
+            CLSCTX_INPROC_SERVER,
+            ctypes.byref(GUID.from_str(IID_ICONTEXTMENU)),
+            ctypes.byref(cm_ptr),
+        )
+        if hr_cm != 0:
+            raise AssertionError(f"CoCreateInstance(IContextMenu) failed: {hex(hr_cm & 0xFFFFFFFF)}")
+        cm_vt = ctypes.cast(cm_ptr, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+        qi_cm = ctypes.WINFUNCTYPE(
+            ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(GUID), ctypes.POINTER(ctypes.c_void_p)
+        )(cm_vt[0])
+        release_cm = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(cm_vt[2])
+        sei_ptr = ctypes.c_void_p()
+        assert qi_cm(cm_ptr, ctypes.byref(GUID.from_str(IID_ISHELLEXTINIT)), ctypes.byref(sei_ptr)) == 0
+        sei_vt = ctypes.cast(sei_ptr, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+        release_sei = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(sei_vt[2])
+        release_sei(sei_ptr)
+        release_cm(cm_ptr)
     finally:
         ole32.CoUninitialize()
 

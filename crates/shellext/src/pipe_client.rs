@@ -17,6 +17,8 @@ use uuid::Uuid;
 use windows::core::PCWSTR;
 use windows::Win32::System::LibraryLoader::GetModuleFileNameW;
 use windows::Win32::System::Pipes::WaitNamedPipeW;
+use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
 use crate::com::DLL_HMODULE;
 
@@ -73,9 +75,27 @@ fn ensure_service_running(pipe_wide: &[u16]) -> bool {
     if let Some(dir) = dll_path.parent() {
         let svc_exe = dir.join("fileops-service.exe");
         if svc_exe.exists() {
-            let _ = Command::new(svc_exe)
+            if let Err(err) = Command::new(&svc_exe)
                 .creation_flags(CREATE_NO_WINDOW)
-                .spawn();
+                .spawn()
+            {
+                // ERROR_ELEVATION_REQUIRED (740) when service manifest requires Administrator.
+                if err.raw_os_error() == Some(740) {
+                    let verb: Vec<u16> = OsStr::new("runas").encode_wide().chain(Some(0)).collect();
+                    let file: Vec<u16> = svc_exe.as_os_str().encode_wide().chain(Some(0)).collect();
+                    // SAFETY: `verb` and `file` are NUL-terminated UTF-16 strings.
+                    unsafe {
+                        ShellExecuteW(
+                            None,
+                            PCWSTR(verb.as_ptr()),
+                            PCWSTR(file.as_ptr()),
+                            PCWSTR::null(),
+                            PCWSTR::null(),
+                            SW_HIDE,
+                        );
+                    }
+                }
+            }
             // Wait up to 1.5s for pipe server initialization.
             for _ in 0..15 {
                 if unsafe { WaitNamedPipeW(PCWSTR(pipe_wide.as_ptr()), 100) }.as_bool() {

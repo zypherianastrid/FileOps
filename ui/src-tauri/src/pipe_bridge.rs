@@ -121,6 +121,7 @@ impl PipeBridge {
                 let should_reveal = match &msg {
                     ServerMessage::Progress(_)
                     | ServerMessage::ConflictPrompt(_)
+                    | ServerMessage::DeletePrompt(_)
                     | ServerMessage::ErrorPrompt(_) => true,
                     ServerMessage::QueueSnapshot { operations } => !operations.is_empty(),
                     _ => false,

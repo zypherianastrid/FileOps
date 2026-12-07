@@ -943,7 +943,7 @@ dependencies = [
 
 [[package]]
 name = "fileops-bench"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "clap",
  "fileops-core",
@@ -956,7 +956,7 @@ dependencies = [
 
 [[package]]
 name = "fileops-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "blake3",
  "crossbeam-channel",
@@ -972,7 +972,7 @@ dependencies = [
 
 [[package]]
 name = "fileops-hook"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "fileops-ipc",
  "uuid",
@@ -981,7 +981,7 @@ dependencies = [
 
 [[package]]
 name = "fileops-installer"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "blake3",
  "clap",
@@ -991,7 +991,7 @@ dependencies = [
 
 [[package]]
 name = "fileops-ipc"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -1003,7 +1003,7 @@ dependencies = [
 
 [[package]]
 name = "fileops-service"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "clap",
  "fileops-core",
@@ -1019,7 +1019,7 @@ dependencies = [
 
 [[package]]
 name = "fileops-shellext"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "fileops-ipc",
  "uuid",
@@ -1029,7 +1029,7 @@ dependencies = [
 
 [[package]]
 name = "fileops-ui"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "fileops-ipc",
  "serde",

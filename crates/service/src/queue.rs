@@ -9,9 +9,10 @@ use fileops_core::{
     OperationSpec,
 };
 use fileops_ipc::{
-    ConflictInfo, ConflictResolution, DeleteMode, ErrorInfo, ErrorResolution, HistoryEntry,
-    IoPriority, MediaType, OperationKind, OperationOptions, OperationPhase, OperationProgress,
-    ServerMessage, ServiceStatusInfo, UserSettings,
+    ConflictInfo, ConflictResolution, DeleteChoice, DeleteMode, DeletePromptInfo, ErrorInfo,
+    ErrorResolution, HistoryEntry, IoPriority, MediaType, OperationKind, OperationOptions,
+    OperationPhase, OperationProgress, OperationSummary, ServerMessage, ServiceStatusInfo,
+    UserSettings,
 };
 use tokio::sync::broadcast;
 use tracing::{error, info, warn};
@@ -41,6 +42,7 @@ pub struct ServiceState {
     active: Mutex<HashMap<Uuid, ActiveJob>>,
     pending_conflicts: Mutex<HashMap<Uuid, mpsc::SyncSender<(ConflictResolution, bool)>>>,
     pending_errors: Mutex<HashMap<Uuid, mpsc::SyncSender<ErrorResolution>>>,
+    pending_deletes: Mutex<HashMap<Uuid, mpsc::SyncSender<DeleteChoice>>>,
 }
 
 impl ServiceState {
@@ -68,6 +70,7 @@ impl ServiceState {
             active: Mutex::new(HashMap::new()),
             pending_conflicts: Mutex::new(HashMap::new()),
             pending_errors: Mutex::new(HashMap::new()),
+            pending_deletes: Mutex::new(HashMap::new()),
         })
     }
 
@@ -128,6 +131,7 @@ impl ServiceState {
             ioring_supported: is_ioring_supported(),
             active_operations,
             queued_operations,
+            is_elevated: crate::config::is_current_process_elevated(),
         }
     }
 
@@ -246,12 +250,45 @@ impl ServiceState {
 
             let state = Arc::clone(self);
             std::thread::spawn(move || {
-                info!(%op_id, kind = ?job.spec.kind, "Starting queued operation");
+                let mut spec = job.spec;
+                if spec.kind == OperationKind::Delete && spec.delete_mode == Some(DeleteMode::Ask) {
+                    let choice = state.prompt_delete_choice(op_id, &spec.sources);
+                    match choice {
+                        DeleteChoice::RecycleBin => {
+                            spec.delete_mode = Some(DeleteMode::RecycleBin);
+                        }
+                        DeleteChoice::Permanent => {
+                            spec.delete_mode = Some(DeleteMode::Permanent);
+                        }
+                        DeleteChoice::Cancel => {
+                            if let Ok(mut act) = state.active.lock() {
+                                act.remove(&op_id);
+                            }
+                            let _ = state.events_tx.send(ServerMessage::OperationCompleted(
+                                OperationSummary {
+                                    op_id,
+                                    kind: spec.kind,
+                                    final_phase: OperationPhase::Cancelled,
+                                    bytes_done: 0,
+                                    items_done: 0,
+                                    items_skipped: 0,
+                                    elapsed_ms: 0,
+                                    avg_speed_bps: 0,
+                                    failed_items: Vec::new(),
+                                },
+                            ));
+                            state.pump_queue();
+                            return;
+                        }
+                    }
+                }
+
+                info!(%op_id, kind = ?spec.kind, "Starting queued operation");
                 let callbacks = ServiceCallbacks {
                     state: Arc::clone(&state),
                 };
                 let summary = execute_operation(
-                    &job.spec,
+                    &spec,
                     &job.control,
                     Some(&state.journal),
                     &callbacks,
@@ -329,6 +366,58 @@ impl ServiceState {
                 let _ = tx.send(resolution);
             }
         }
+    }
+
+    /// Delivers a delete mode choice from the UI to the waiting worker thread.
+    pub fn resolve_delete(&self, prompt_id: Uuid, choice: DeleteChoice) {
+        if let Ok(mut map) = self.pending_deletes.lock() {
+            if let Some(tx) = map.remove(&prompt_id) {
+                let _ = tx.send(choice);
+            }
+        }
+    }
+
+    fn prompt_delete_choice(&self, op_id: Uuid, sources: &[PathBuf]) -> DeleteChoice {
+        if self.events_tx.receiver_count() == 0 {
+            crate::tray::launch_ui_process(&[]);
+            for _ in 0..100 {
+                if self.events_tx.receiver_count() > 0 {
+                    std::thread::sleep(std::time::Duration::from_millis(80));
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+        }
+
+        let prompt_id = Uuid::new_v4();
+        let (tx, rx) = mpsc::sync_channel(1);
+        if let Ok(mut map) = self.pending_deletes.lock() {
+            map.insert(prompt_id, tx);
+        }
+
+        let preview: Vec<String> = sources
+            .iter()
+            .take(5)
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
+        let info = DeletePromptInfo {
+            op_id,
+            prompt_id,
+            sources: preview,
+            item_count: sources.len(),
+        };
+
+        if self
+            .events_tx
+            .send(ServerMessage::DeletePrompt(info))
+            .is_err()
+        {
+            if let Ok(mut map) = self.pending_deletes.lock() {
+                map.remove(&prompt_id);
+            }
+            return DeleteChoice::Cancel;
+        }
+        rx.recv().unwrap_or(DeleteChoice::Cancel)
     }
 
     /// Returns a snapshot of all active and queued operations.

@@ -87,7 +87,9 @@ pub fn delete_item(
                 }
                 permanent_delete(&item.source_path, item.is_dir).map(|()| None)
             }
-            DeleteMode::RecycleBin => move_to_recycle_bin(&item.source_path, item.size_bytes).map(Some),
+            DeleteMode::RecycleBin | DeleteMode::Ask => {
+                move_to_recycle_bin(&item.source_path, item.size_bytes).map(Some)
+            }
         };
 
         match res {

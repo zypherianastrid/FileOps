@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { ConflictDialog } from "./components/ConflictDialog";
+import { DeleteChoiceDialog } from "./components/DeleteChoiceDialog";
 import { ErrorDialog } from "./components/ErrorDialog";
 import { ProgressView } from "./components/ProgressView";
 import { QueueHistoryView } from "./components/QueueHistoryView";
@@ -10,6 +11,8 @@ import { SettingsView } from "./components/SettingsView";
 import type {
   ConflictInfo,
   ConflictResolution,
+  DeleteChoice,
+  DeletePromptInfo,
   ErrorInfo,
   ErrorResolution,
   HistoryEntry,
@@ -42,6 +45,7 @@ export function App() {
   const [queue, setQueue] = useState<OperationProgress[]>([]);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [conflict, setConflict] = useState<ConflictInfo | null>(null);
+  const [deletePrompt, setDeletePrompt] = useState<DeletePromptInfo | null>(null);
   const [errorPrompt, setErrorPrompt] = useState<ErrorInfo | null>(null);
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
   const [status, setStatus] = useState<ServiceStatusInfo | null>(null);
@@ -56,13 +60,14 @@ export function App() {
       queue.length === 0 &&
       autoRevealedRef.current &&
       !conflict &&
+      !deletePrompt &&
       !errorPrompt &&
       isTauriRuntime()
     ) {
       autoRevealedRef.current = false;
       void invoke("hide_main_window");
     }
-  }, [queue.length, conflict, errorPrompt]);
+  }, [queue.length, conflict, deletePrompt, errorPrompt]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", settings.theme);
@@ -73,7 +78,7 @@ export function App() {
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
-    if (queue.length === 0 && autoRevealedRef.current && !conflict && !errorPrompt) {
+    if (queue.length === 0 && autoRevealedRef.current && !conflict && !deletePrompt && !errorPrompt) {
       return;
     }
     let w = 880;
@@ -81,6 +86,9 @@ export function App() {
     if (conflict) {
       w = 560;
       h = 580;
+    } else if (deletePrompt) {
+      w = 560;
+      h = 460;
     } else if (errorPrompt) {
       w = 600;
       h = 360;
@@ -106,7 +114,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [conflict, errorPrompt, queue.length, tab]);
+  }, [conflict, deletePrompt, errorPrompt, queue.length, tab]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -148,6 +156,9 @@ export function App() {
           break;
         case "conflict_prompt":
           setConflict(msg.payload);
+          break;
+        case "delete_prompt":
+          setDeletePrompt(msg.payload);
           break;
         case "error_prompt":
           setErrorPrompt(msg.payload);
@@ -199,6 +210,19 @@ export function App() {
         onCancelOp={(opId) => {
           callIpc("cancel_operation", { opId });
           setConflict(null);
+        }}
+      />
+    );
+  }
+
+  if (deletePrompt) {
+    return (
+      <DeleteChoiceDialog
+        prompt={deletePrompt}
+        lang={settings.language}
+        onResolve={(opId, promptId, choice: DeleteChoice) => {
+          callIpc("resolve_delete", { opId, promptId, choice });
+          setDeletePrompt(null);
         }}
       />
     );

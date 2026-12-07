@@ -97,8 +97,8 @@ mod tests {
 
     use fileops_core::JournalStore;
     use fileops_ipc::{
-        encode_frame, read_frame, ClientMessage, OperationKind, OperationOptions,
-        OperationPhase, ServerMessage, PROTOCOL_VERSION,
+        encode_frame, read_frame, ClientMessage, DeleteChoice, DeleteMode, OperationKind,
+        OperationOptions, OperationPhase, ServerMessage, PROTOCOL_VERSION,
     };
     use tempfile::TempDir;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -223,6 +223,73 @@ mod tests {
             }
         }
         assert!(!dst_dir.join("hello.txt").exists());
+
+        let _ = shutdown_tx.send(true);
+        let _ = srv_task.await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn named_pipe_delete_ask_prompts_and_executes_choice() -> Result<(), Box<dyn std::error::Error>> {
+        let tmp = TempDir::new()?;
+        let data_dir = tmp.path().join("data");
+        let journal = Arc::new(JournalStore::open(&data_dir.join("journal.db"))?);
+        let state = ServiceState::new(data_dir, journal);
+
+        let pipe_name = format!(r"\\.\pipe\FileOpsDelTest_{}", Uuid::new_v4());
+        let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+        let srv_pipe = pipe_name.clone();
+        let srv_state = Arc::clone(&state);
+        let srv_task = tokio::spawn(async move {
+            let _ = run_pipe_server(srv_pipe, srv_state, shutdown_rx).await;
+        });
+
+        let mut client = loop {
+            match ClientOptions::new().open(&pipe_name) {
+                Ok(c) => break c,
+                Err(_) => tokio::time::sleep(Duration::from_millis(20)).await,
+            }
+        };
+
+        let target_file = tmp.path().join("to_delete.txt");
+        fs::write(&target_file, b"delete me")?;
+
+        let start_del = ClientMessage::StartOperation {
+            request_id: Uuid::new_v4(),
+            kind: OperationKind::Delete,
+            sources: vec![target_file.to_string_lossy().into_owned()],
+            destination: None,
+            delete_mode: Some(DeleteMode::Ask),
+            options: OperationOptions::default(),
+        };
+        client.write_all(&encode_frame(&start_del)?).await?;
+
+        let prompt_info = loop {
+            match read_async_server_msg(&mut client).await? {
+                ServerMessage::DeletePrompt(info) => break info,
+                ServerMessage::OperationAccepted { .. } | ServerMessage::Progress(_) => continue,
+                other => return Err(format!("Unexpected message before DeletePrompt: {other:?}").into()),
+            }
+        };
+        assert_eq!(prompt_info.item_count, 1);
+
+        let resolve = ClientMessage::ResolveDelete {
+            op_id: prompt_info.op_id,
+            prompt_id: prompt_info.prompt_id,
+            choice: DeleteChoice::Permanent,
+        };
+        client.write_all(&encode_frame(&resolve)?).await?;
+
+        loop {
+            match read_async_server_msg(&mut client).await? {
+                ServerMessage::OperationCompleted(summary) => {
+                    assert_eq!(summary.final_phase, OperationPhase::Completed);
+                    break;
+                }
+                _ => continue,
+            }
+        }
+        assert!(!target_file.exists());
 
         let _ = shutdown_tx.send(true);
         let _ = srv_task.await;
